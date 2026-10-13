@@ -1,0 +1,100 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../lib/auth.tsx';
+import { useHousehold } from '../lib/household.ts';
+import { deleteExpense, downloadCsv, restoreExpense } from '../lib/actions.ts';
+import type { Expense } from '../lib/balances.ts';
+import { toCents } from '../lib/money.ts';
+import { EmptyState, ErrorNote, Loading, Money } from '../components/ui.tsx';
+import ExpenseCard from '../components/ExpenseCard.tsx';
+
+type Filter = 'all' | 'mine' | 'payments' | 'deleted';
+const FILTER_LABELS: Record<Filter, string> = { all: 'All', mine: 'Mine', payments: 'Payments', deleted: 'Deleted' };
+
+export default function Expenses() {
+  const { profile } = useAuth();
+  const { profiles, expenses, deleted, nameOf, loading, error, reload } = useHousehold();
+  const [filter, setFilter] = useState<Filter>('all');
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const shown = useMemo(() => {
+    if (filter === 'deleted') return deleted;
+    if (filter === 'payments') return expenses.filter((e) => e.is_settlement);
+    const purchases = expenses.filter((e) => !e.is_settlement);
+    if (filter === 'mine') {
+      return purchases.filter(
+        (e) => e.payer_id === profile?.id || e.expense_splits.some((s) => s.profile_id === profile?.id),
+      );
+    }
+    return purchases;
+  }, [expenses, deleted, filter, profile]);
+
+  if (loading) return <Loading />;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+
+  const spent = expenses.filter((e) => !e.is_settlement).reduce((sum, e) => sum + toCents(e.total), 0);
+
+  async function remove(e: Expense) {
+    const what = e.is_settlement ? 'this payment' : `"${e.title}"`;
+    if (!window.confirm(`Delete ${what}? Balances will be recalculated. You can restore it from the Deleted tab.`)) return;
+    setActionError(null);
+    const err = await deleteExpense(e);
+    if (err) setActionError(err);
+    await reload();
+  }
+
+  async function restore(e: Expense) {
+    setActionError(null);
+    const err = await restoreExpense(e);
+    if (err) setActionError(err);
+    await reload();
+  }
+
+  return (
+    <div className="stack-lg">
+      <div className="section-row">
+        <div>
+          <h1 className="page-title">Expenses</h1>
+          <p className="muted">
+            Household spend so far: <Money cents={spent} className="strong" />
+          </p>
+        </div>
+        <div className="row-gap">
+          <button className="btn btn-ghost" onClick={() => downloadCsv(profiles, [...expenses, ...deleted])}>
+            Export CSV
+          </button>
+          <Link to="/expenses/new" className="btn btn-primary desktop-only">
+            + Add
+          </Link>
+        </div>
+      </div>
+
+      <div className="segmented" role="tablist" aria-label="Filter">
+        {(Object.keys(FILTER_LABELS) as Filter[]).map((f) => (
+          <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>
+            {FILTER_LABELS[f]}
+          </button>
+        ))}
+      </div>
+
+      {actionError && <ErrorNote>{actionError}</ErrorNote>}
+      {shown.length === 0 ? (
+        <EmptyState
+          title={filter === 'payments' ? 'No settle-up payments yet' : filter === 'deleted' ? 'Nothing deleted' : 'Nothing here yet'}
+        >
+          {(filter === 'all' || filter === 'mine') && (
+            <Link to="/expenses/new" className="btn btn-primary">
+              Add an expense
+            </Link>
+          )}
+        </EmptyState>
+      ) : (
+        <div className="stack">
+          {shown.map((e) => (
+            <ExpenseCard key={e.id} expense={e} nameOf={nameOf} meId={profile?.id} onDelete={remove} onRestore={restore} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

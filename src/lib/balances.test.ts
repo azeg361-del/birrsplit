@@ -1,0 +1,46 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { computeBalances, settleUp, type Expense, type Profile } from './balances.ts';
+import { parsePriceToCents, splitEqually, formatETB } from './money.ts';
+
+const people: Profile[] = ['a', 'b', 'c'].map((id) => ({ id, display_name: id, created_at: '' }));
+const exp = (payer: string, total: number, splits: Record<string, number>, is_settlement = false): Expense => ({
+  id: Math.random().toString(), payer_id: payer, title: 't', total, spent_on: '2026-10-13', is_settlement,
+  created_at: '', expense_items: [],
+  expense_splits: Object.entries(splits).map(([profile_id, share]) => ({ profile_id, share })),
+});
+
+test('splitEqually distributes leftover cents and sums to total', () => {
+  const s = splitEqually(10000, ['c', 'a', 'b']);
+  assert.deepEqual([...s.entries()], [['a', 3334], ['b', 3333], ['c', 3333]]);
+  assert.equal([...s.values()].reduce((x, y) => x + y, 0), 10000);
+});
+
+test('parsePriceToCents', () => {
+  assert.equal(parsePriceToCents('1,250.5'), 125050);
+  assert.equal(parsePriceToCents('0'), null);
+  assert.equal(parsePriceToCents('1.234'), null);
+  assert.equal(parsePriceToCents('abc'), null);
+});
+
+test('balances and settle-up', () => {
+  const expenses = [exp('a', 300, { a: 100, b: 100, c: 100 }), exp('b', 60, { b: 30, c: 30 })];
+  const bal = computeBalances(people, expenses);
+  assert.equal(bal.get('a')!.net, 20000);
+  assert.equal(bal.get('b')!.net, -7000);
+  assert.equal(bal.get('c')!.net, -13000);
+  assert.deepEqual(settleUp(bal.values()), [
+    { from: 'c', to: 'a', amount: 13000 },
+    { from: 'b', to: 'a', amount: 7000 },
+  ]);
+  // Recording the suggested payments clears everyone.
+  const after = computeBalances(people, [...expenses, exp('c', 130, { a: 130 }, true), exp('b', 70, { a: 70 }, true)]);
+  assert.deepEqual([...after.values()].map((b) => b.net), [0, 0, 0]);
+  assert.equal(after.get('a')!.paid, 30000);
+  assert.equal(after.get('a')!.paymentsReceived, 20000);
+});
+
+test('formatETB', () => {
+  assert.equal(formatETB(25000), '250.00 ETB');
+  assert.equal(formatETB(-123456), '−1,234.56 ETB');
+});
