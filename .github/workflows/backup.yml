@@ -1,0 +1,70 @@
+name: Daily database backup
+
+# Dumps the whole Supabase database (roles, schema, data incl. accounts) every day
+# and commits it to the `backups` branch. Every past day stays in git history.
+# A failed run emails the repo owner (GitHub's default for failed scheduled workflows).
+
+on:
+  schedule:
+    - cron: '30 2 * * *' # 05:30 Addis Ababa time
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: db-backup
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the backups branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Switch to backups branch
+        run: |
+          if git ls-remote --exit-code --heads origin backups >/dev/null; then
+            git checkout backups
+          else
+            git checkout --orphan backups
+            git rm -rf --quiet .
+            printf '# BirrSplit database backups\n\nOne folder per run is not needed: git history holds every day.\nSee RESTORE in the main branch README.\n' > README.md
+          fi
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Dump database
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          test -n "$DB_URL" || { echo "::error::SUPABASE_DB_URL secret is not set"; exit 1; }
+          mkdir -p backup
+          supabase db dump --db-url "$DB_URL" -f backup/roles.sql --role-only
+          supabase db dump --db-url "$DB_URL" -f backup/schema.sql
+          supabase db dump --db-url "$DB_URL" -f backup/data.sql --use-copy --data-only
+
+      - name: Sanity-check the dump
+        run: |
+          for t in public.profiles public.expenses public.expense_items public.expense_splits public.activity_log auth.users; do
+            grep -q "COPY \"\?${t%%.*}\"\?\.\"\?${t#*.}\"\?" backup/data.sql || { echo "::error::$t missing from data.sql"; exit 1; }
+          done
+          grep -q 'CREATE TABLE IF NOT EXISTS "public"."expenses"' backup/schema.sql || { echo "::error::schema.sql incomplete"; exit 1; }
+          ls -l backup
+
+      - name: Commit backup
+        run: |
+          git config user.name "birrsplit-backup"
+          git config user.email "backup@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No data changes since last backup."
+          else
+            git commit -m "Backup $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push origin backups
+          fi
