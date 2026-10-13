@@ -4,7 +4,6 @@ import { useAuth } from './lib/auth.tsx';
 import { isConfigured } from './lib/supabase.ts';
 import Layout from './components/Layout.tsx';
 import { Loading } from './components/ui.tsx';
-import Landing from './pages/Landing.tsx';
 import AuthPage from './pages/Auth.tsx';
 import Dashboard from './pages/Dashboard.tsx';
 import Expenses from './pages/Expenses.tsx';
@@ -35,7 +34,7 @@ export default function App() {
   if (!isConfigured) return <NotConfigured />;
   return (
     <Routes>
-      <Route path="/" element={<Landing />} />
+      <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="/auth" element={<AuthPage />} />
       <Route
         element={
