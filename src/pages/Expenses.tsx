@@ -7,6 +7,7 @@ import type { Expense } from '../lib/balances.ts';
 import { toCents } from '../lib/money.ts';
 import { EmptyState, ErrorNote, Loading, Money } from '../components/ui.tsx';
 import ExpenseCard from '../components/ExpenseCard.tsx';
+import { useConfirm } from '../components/Confirm.tsx';
 
 type Filter = 'all' | 'mine' | 'payments' | 'deleted';
 const FILTER_LABELS: Record<Filter, string> = { all: 'All', mine: 'Mine', payments: 'Payments', deleted: 'Deleted' };
@@ -16,6 +17,7 @@ export default function Expenses() {
   const { profiles, expenses, deleted, nameOf, loading, error, reload } = useHousehold();
   const [filter, setFilter] = useState<Filter>('all');
   const [actionError, setActionError] = useState<string | null>(null);
+  const confirm = useConfirm();
 
   const shown = useMemo(() => {
     if (filter === 'deleted') return deleted;
@@ -36,7 +38,13 @@ export default function Expenses() {
 
   async function remove(e: Expense) {
     const what = e.is_settlement ? 'this payment' : `"${e.title}"`;
-    if (!window.confirm(`Delete ${what}? Balances will be recalculated. You can restore it from the Deleted tab.`)) return;
+    const ok = await confirm({
+      title: `Delete ${what}?`,
+      message: 'It stops counting toward balances. You can restore it from the Deleted tab.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     setActionError(null);
     const err = await deleteExpense(e);
     if (err) setActionError(err);
