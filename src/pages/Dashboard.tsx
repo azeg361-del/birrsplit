@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/auth.tsx';
 import { useHousehold } from '../lib/household.ts';
-import { settleUp } from '../lib/balances.ts';
+import { balanceParts, settleUp } from '../lib/balances.ts';
 import { formatETB } from '../lib/money.ts';
 import { recordPayment } from '../lib/actions.ts';
 import { Avatar, EmptyState, ErrorNote, Loading, Money } from '../components/ui.tsx';
@@ -108,13 +108,26 @@ export default function Dashboard() {
                   <div className="bar" aria-hidden="true">
                     <span className={b.net >= 0 ? 'bar-pos' : 'bar-neg'} style={{ width: `${pct}%`, ...side }} />
                   </div>
+                  {b.net !== 0 && (
+                    <p className="balance-parts">
+                      {balanceParts(b).map((part, i) => (
+                        <span key={part.label}>
+                          {i > 0 && ' · '}
+                          <Money cents={part.cents} signed /> {part.label}
+                        </span>
+                      ))}
+                    </p>
+                  )}
                 </div>
                 <Money cents={b.net} signed className="strong" />
               </li>
             );
           })}
         </ul>
-        <p className="muted small">A plus means the household owes them. A minus means they owe the household.</p>
+        <p className="muted small">
+          A plus means the household owes them; a minus means they owe. Each balance is: what they bought, minus their
+          share, plus settle-up payments they made, minus payments they received.
+        </p>
       </section>
 
       <section>

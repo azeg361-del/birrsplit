@@ -44,3 +44,24 @@ test('formatETB', () => {
   assert.equal(formatETB(25000), '250.00 ETB');
   assert.equal(formatETB(-123456), '−1,234.56 ETB');
 });
+
+test('balance breakdown and payments made after an expense (kurs scenario)', async () => {
+  const { balanceParts, paymentsAfter } = await import('./balances.ts');
+  const ids = ['me', 'abuzer', 'amiz', 'abdu', 'uza', 'bini'];
+  const ppl = ids.map((id) => ({ id, display_name: id, created_at: '' }));
+  const mk = (id: string, payer: string, total: number, splits: Record<string, number>, created_at: string, extra: Partial<Expense> = {}): Expense => ({
+    ...exp(payer, total, splits), id, created_at, deleted_at: null, deleted_by: null, ...extra,
+  });
+  const tomato = mk('tomato', 'abuzer', 160, { me: 80, abuzer: 80 }, '2026-10-13T08:00', { deleted_at: '2026-10-13T12:00' });
+  const payment = mk('pay', 'me', 80, { abuzer: 80 }, '2026-10-13T09:00', { is_settlement: true });
+  const kurs = mk('kurs', 'me', 470, { me: 78.33, abuzer: 78.34, amiz: 78.34, abdu: 78.33, uza: 78.33, bini: 78.33 }, '2026-10-13T10:00');
+  const live = [payment, kurs];
+  const bal = computeBalances(ppl, live);
+  assert.equal(bal.get('me')!.net, 47167);
+  assert.equal(bal.get('abuzer')!.net, -15834);
+  assert.deepEqual(balanceParts(bal.get('abuzer')!), [{ label: 'share', cents: -7834 }, { label: 'received', cents: -8000 }]);
+  assert.deepEqual(balanceParts(bal.get('me')!), [{ label: 'bought', cents: 47000 }, { label: 'share', cents: -7833 }, { label: 'paid to others', cents: 8000 }]);
+  // Deleting tomato would have warned Abuzer that "me" already paid him after it.
+  assert.deepEqual(paymentsAfter({ ...tomato, deleted_at: null }, live).map((p) => p.id), ['pay']);
+  assert.deepEqual(paymentsAfter(kurs, live), []);
+});

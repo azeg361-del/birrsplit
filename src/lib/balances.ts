@@ -57,6 +57,35 @@ export function computeBalances(profiles: Profile[], expenses: Expense[]): Map<s
   return map;
 }
 
+/**
+ * The pieces that make up a balance, signed the way they affect it:
+ * net = bought − share + payments sent − payments received.
+ */
+export function balanceParts(b: Balance): { label: string; cents: number }[] {
+  return [
+    { label: 'bought', cents: b.paid },
+    { label: 'share', cents: -b.share },
+    { label: 'paid to others', cents: b.paymentsSent },
+    { label: 'received', cents: -b.paymentsReceived },
+  ].filter((p) => p.cents !== 0);
+}
+
+/**
+ * Settle-up payments that were made toward this expense's payer by people sharing it,
+ * after it was created. Deleting the expense leaves those payments in place.
+ */
+export function paymentsAfter(e: Expense, all: Expense[]): Expense[] {
+  const sharers = new Set(e.expense_splits.map((s) => s.profile_id));
+  return all.filter(
+    (x) =>
+      x.is_settlement &&
+      !x.deleted_at &&
+      x.created_at > e.created_at &&
+      sharers.has(x.payer_id) &&
+      x.expense_splits.some((s) => s.profile_id === e.payer_id),
+  );
+}
+
 export type Transfer = { from: string; to: string; amount: number };
 
 /** Greedy settle-up: repeatedly match the biggest debtor with the biggest creditor. */

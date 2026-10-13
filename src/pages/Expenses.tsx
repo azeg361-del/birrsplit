@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/auth.tsx';
 import { useHousehold } from '../lib/household.ts';
 import { deleteExpense, downloadCsv, restoreExpense } from '../lib/actions.ts';
-import type { Expense } from '../lib/balances.ts';
-import { toCents } from '../lib/money.ts';
+import { paymentsAfter, type Expense } from '../lib/balances.ts';
+import { formatETB, toCents } from '../lib/money.ts';
 import { EmptyState, ErrorNote, Loading, Money } from '../components/ui.tsx';
 import ExpenseCard from '../components/ExpenseCard.tsx';
 import { useConfirm } from '../components/Confirm.tsx';
@@ -38,9 +38,15 @@ export default function Expenses() {
 
   async function remove(e: Expense) {
     const what = e.is_settlement ? 'this payment' : `"${e.title}"`;
+    const later = e.is_settlement ? [] : paymentsAfter(e, expenses);
+    const warning = later.length
+      ? ` Careful: ${later
+          .map((p) => `${nameOf(p.payer_id)} already recorded paying you ${formatETB(toCents(p.total))}`)
+          .join(', ')} after this. If that was for this expense, they should undo it under Payments, or the app will count it as money you owe back.`
+      : '';
     const ok = await confirm({
       title: `Delete ${what}?`,
-      message: 'It stops counting toward balances. You can restore it from the Deleted tab.',
+      message: `It stops counting toward balances. You can restore it from the Deleted tab.${warning}`,
       confirmLabel: 'Delete',
       danger: true,
     });
