@@ -59,6 +59,8 @@ jobs:
 
       - name: Commit backup
         run: |
+          # This branch holds data only; tell Vercel never to deploy it.
+          echo '{ "git": { "deploymentEnabled": false } }' > vercel.json
           git config user.name "birrsplit-backup"
           git config user.email "backup@users.noreply.github.com"
           git add -A
