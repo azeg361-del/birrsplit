@@ -15,6 +15,9 @@ export function friendlyError(err: { message?: string } | null | undefined): str
   if (/HOUSEHOLD_FULL|Database error saving new user/i.test(msg)) {
     return 'This household already has 6 members, so no new accounts can join.';
   }
+  if (/Could not find the function/i.test(msg)) {
+    return 'The database needs its latest update before this works. Run the newest file in supabase/migrations.';
+  }
   if (/Invalid login credentials/i.test(msg)) return 'Wrong email or password.';
   if (/Email not confirmed/i.test(msg)) return 'Confirm your email first, using the link we sent you.';
   if (/User already registered/i.test(msg)) return 'That email already has an account. Sign in instead.';

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { Expense } from '../lib/balances.ts';
 import { toCents } from '../lib/money.ts';
 import { formatDate } from '../lib/household.ts';
@@ -77,6 +78,7 @@ export default function ExpenseCard({ expense: e, nameOf, meId, onDelete, onRest
           <p className="expense-meta">
             {mine ? 'You' : payer} paid · {formatDate(e.spent_on)} · {e.expense_items.length} item
             {e.expense_items.length === 1 ? '' : 's'}
+            {e.updated_at && ' · edited'}
           </p>
         </div>
         <div className="expense-right">
@@ -120,6 +122,9 @@ export default function ExpenseCard({ expense: e, nameOf, meId, onDelete, onRest
           </ul>
           {mine && onDelete && (
             <div className="expense-actions">
+              <Link to={`/expenses/${e.id}/edit`} className="btn-link">
+                Edit
+              </Link>
               <button className="btn-link danger" onClick={() => onDelete(e)}>
                 Delete expense
               </button>

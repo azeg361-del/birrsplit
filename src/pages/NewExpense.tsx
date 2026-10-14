@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../lib/auth.tsx';
 import { todayISO, useHousehold } from '../lib/household.ts';
-import { parsePriceToCents, splitEqually } from '../lib/money.ts';
 import { supabase, friendlyError } from '../lib/supabase.ts';
-import { Avatar, ErrorNote, Loading, Money } from '../components/ui.tsx';
+import { Avatar, EmptyState, ErrorNote, Loading, Money } from '../components/ui.tsx';
+import { paymentsAfter } from '../lib/balances.ts';
+import { formatETB, parsePriceToCents, splitEqually, toCents } from '../lib/money.ts';
 
 type Row = { key: number; name: string; price: string };
 
 let nextKey = 1;
 const blankRow = (): Row => ({ key: nextKey++, name: '', price: '' });
 
+/** Add form at /expenses/new; the same form pre-filled at /expenses/:id/edit. */
 export default function NewExpense() {
+  const { id: editId } = useParams();
   const { profile } = useAuth();
-  const { profiles, loading, error } = useHousehold();
+  const { profiles, expenses, nameOf, loading, error } = useHousehold();
+  const editing = editId ? expenses.find((x) => x.id === editId) : undefined;
   const navigate = useNavigate();
 
   const [title, setTitle] = useState('');
@@ -26,13 +30,20 @@ export default function NewExpense() {
   const focusKey = useRef<number | null>(null);
   const initialised = useRef(false);
 
-  // Everyone shares by default; the buyer unticks whoever isn't in on it.
+  // New: everyone shares by default. Edit: start from the saved expense.
   useEffect(() => {
-    if (!initialised.current && profiles.length) {
-      initialised.current = true;
+    if (initialised.current || !profiles.length) return;
+    if (editId) {
+      if (!editing) return;
+      setTitle(editing.title);
+      setDate(editing.spent_on);
+      setRows(editing.expense_items.map((it) => ({ key: nextKey++, name: it.name, price: Number(it.price).toFixed(2) })));
+      setSelected(new Set(editing.expense_splits.map((s) => s.profile_id)));
+    } else {
       setSelected(new Set(profiles.map((p) => p.id)));
     }
-  }, [profiles]);
+    initialised.current = true;
+  }, [profiles, editId, editing]);
 
   useEffect(() => {
     if (focusKey.current != null) {
@@ -86,13 +97,15 @@ export default function NewExpense() {
     if (problems.length) return;
     setSaving(true);
     setSaveError(null);
-    const { error } = await supabase.rpc('create_expense', {
+    const fields = {
       p_title: title.trim(),
       p_spent_on: date,
       p_items: filled.map((r) => ({ name: r.name.trim(), price: r.cents! / 100 })),
       p_member_ids: memberIds,
-      p_is_settlement: false,
-    });
+    };
+    const { error } = editId
+      ? await supabase.rpc('update_expense', { p_id: editId, ...fields })
+      : await supabase.rpc('create_expense', { ...fields, p_is_settlement: false });
     setSaving(false);
     if (error) setSaveError(friendlyError(error));
     else navigate('/expenses');
@@ -100,12 +113,30 @@ export default function NewExpense() {
 
   if (loading) return <Loading />;
   if (error) return <ErrorNote>{error}</ErrorNote>;
+  if (editId && (!editing || editing.payer_id !== profile?.id || editing.is_settlement)) {
+    return (
+      <EmptyState title={!editing ? 'This expense no longer exists' : 'Only the person who paid can edit this'}>
+        <Link to="/expenses" className="btn btn-primary">
+          Back to expenses
+        </Link>
+      </EmptyState>
+    );
+  }
+  const paidSince = editing ? paymentsAfter(editing, expenses) : [];
 
   return (
     <form className="stack-lg new-expense" onSubmit={submit} noValidate>
       <div>
-        <h1 className="page-title">Add an expense</h1>
-        <p className="muted">You're logging this as the person who paid.</p>
+        <h1 className="page-title">{editing ? 'Edit expense' : 'Add an expense'}</h1>
+        <p className="muted">
+          {editing ? 'Balances update as soon as you save. The old version is kept in the activity log.' : "You're logging this as the person who paid."}
+        </p>
+        {paidSince.length > 0 && (
+          <p className="notice-warn">
+            {paidSince.map((p) => `${nameOf(p.payer_id)} already recorded paying you ${formatETB(toCents(p.total))}`).join(', ')}{' '}
+            after this expense. If you change the amounts, the settle-up suggestions will adjust for the difference.
+          </p>
+        )}
       </div>
 
       <section className="card pad stack">
@@ -211,7 +242,7 @@ export default function NewExpense() {
 
       <div className="sticky-submit">
         <button className="btn btn-primary btn-block btn-lg" disabled={saving}>
-          {saving ? 'Saving…' : <>Save expense · <Money cents={totalCents} /></>}
+          {saving ? 'Saving…' : <>{editing ? 'Save changes' : 'Save expense'} · <Money cents={totalCents} /></>}
         </button>
       </div>
     </form>

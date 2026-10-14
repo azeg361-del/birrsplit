@@ -11,6 +11,7 @@ export type Expense = {
   spent_on: string;
   is_settlement: boolean;
   created_at: string;
+  updated_at?: string | null;
   deleted_at: string | null;
   deleted_by: string | null;
   expense_items: ExpenseItem[];
