@@ -65,3 +65,13 @@ test('balance breakdown and payments made after an expense (kurs scenario)', asy
   assert.deepEqual(paymentsAfter({ ...tomato, deleted_at: null }, live).map((p) => p.id), ['pay']);
   assert.deepEqual(paymentsAfter(kurs, live), []);
 });
+
+test('settle-up payments are only visible to the two people involved', async () => {
+  const { visibleTo } = await import('./balances.ts');
+  const purchase = exp('a', 300, { a: 100, b: 100, c: 100 });
+  const payment = exp('b', 100, { a: 100 }, true); // b paid a
+  assert.equal(visibleTo(purchase, 'c'), true);
+  assert.equal(visibleTo(payment, 'a'), true);
+  assert.equal(visibleTo(payment, 'b'), true);
+  assert.equal(visibleTo(payment, 'c'), false);
+});

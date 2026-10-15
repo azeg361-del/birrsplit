@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/auth.tsx';
 import { useHousehold } from '../lib/household.ts';
 import { deleteExpense, downloadCsv, restoreExpense } from '../lib/actions.ts';
-import { paymentsAfter, type Expense } from '../lib/balances.ts';
+import { involves, paymentsAfter, visibleTo, type Expense } from '../lib/balances.ts';
 import { formatETB, toCents } from '../lib/money.ts';
 import { EmptyState, ErrorNote, Loading, Money } from '../components/ui.tsx';
 import ExpenseCard from '../components/ExpenseCard.tsx';
@@ -20,14 +20,11 @@ export default function Expenses() {
   const confirm = useConfirm();
 
   const shown = useMemo(() => {
-    if (filter === 'deleted') return deleted;
-    if (filter === 'payments') return expenses.filter((e) => e.is_settlement);
+    const me = profile?.id;
+    if (filter === 'deleted') return deleted.filter((e) => visibleTo(e, me));
+    if (filter === 'payments') return expenses.filter((e) => e.is_settlement && involves(e, me));
     const purchases = expenses.filter((e) => !e.is_settlement);
-    if (filter === 'mine') {
-      return purchases.filter(
-        (e) => e.payer_id === profile?.id || e.expense_splits.some((s) => s.profile_id === profile?.id),
-      );
-    }
+    if (filter === 'mine') return purchases.filter((e) => involves(e, me));
     return purchases;
   }, [expenses, deleted, filter, profile]);
 
@@ -94,7 +91,7 @@ export default function Expenses() {
       {actionError && <ErrorNote>{actionError}</ErrorNote>}
       {shown.length === 0 ? (
         <EmptyState
-          title={filter === 'payments' ? 'No settle-up payments yet' : filter === 'deleted' ? 'Nothing deleted' : 'Nothing here yet'}
+          title={filter === 'payments' ? 'You have no settle-up payments yet' : filter === 'deleted' ? 'Nothing deleted' : 'Nothing here yet'}
         >
           {(filter === 'all' || filter === 'mine') && (
             <Link to="/expenses/new" className="btn btn-primary">

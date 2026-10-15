@@ -88,6 +88,16 @@ export function paymentsAfter(e: Expense, all: Expense[]): Expense[] {
   );
 }
 
+/** True if this person paid it or has a share in it. */
+export function involves(e: Expense, profileId: string | undefined): boolean {
+  return e.payer_id === profileId || e.expense_splits.some((s) => s.profile_id === profileId);
+}
+
+/** Purchases are visible to everyone; settle-up payments only to the two people involved. */
+export function visibleTo(e: Expense, profileId: string | undefined): boolean {
+  return !e.is_settlement || involves(e, profileId);
+}
+
 export type Transfer = { from: string; to: string; amount: number };
 
 /** Greedy settle-up: repeatedly match the biggest debtor with the biggest creditor. */

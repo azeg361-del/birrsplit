@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/auth.tsx';
 import { useHousehold } from '../lib/household.ts';
-import { balanceParts, settleUp } from '../lib/balances.ts';
+import { balanceParts, settleUp, visibleTo } from '../lib/balances.ts';
 import { formatETB } from '../lib/money.ts';
 import { recordPayment } from '../lib/actions.ts';
 import { Avatar, EmptyState, ErrorNote, Loading, Money } from '../components/ui.tsx';
@@ -147,7 +147,7 @@ export default function Dashboard() {
           </EmptyState>
         ) : (
           <div className="stack">
-            {expenses.slice(0, 3).map((e) => (
+            {expenses.filter((e) => visibleTo(e, profile?.id)).slice(0, 3).map((e) => (
               <ExpenseCard key={e.id} expense={e} nameOf={nameOf} meId={profile?.id} />
             ))}
           </div>
