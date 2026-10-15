@@ -732,8 +732,92 @@ input:not([type='checkbox']):focus {
 }
 
 .transfers li {
+  display: block;
+}
+
+.transfer-row {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
+  gap: 12px;
+}
+
+.transfer-people {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.transfer-why {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.transfer-details {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: 1px dashed var(--color-border-strong);
+  font-size: 0.9rem;
+}
+
+.td-title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  margin-bottom: 8px;
+}
+
+.td-steps {
+  margin: 0 0 14px;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+
+.td-sub {
+  margin: 14px 0 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+
+.td-lines,
+.td-direct {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.td-lines li,
+.td-direct li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.td-lines li:first-child,
+.td-direct li:first-child {
+  border-top: 0;
+}
+
+.td-line-title {
+  font-weight: 600;
+}
+
+.td-total {
+  font-weight: 700;
+  border-top: 1.5px solid var(--color-border-strong) !important;
 }
 
 .transfers li.involves-me {

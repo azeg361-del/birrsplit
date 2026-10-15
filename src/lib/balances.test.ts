@@ -30,8 +30,8 @@ test('balances and settle-up', () => {
   assert.equal(bal.get('b')!.net, -7000);
   assert.equal(bal.get('c')!.net, -13000);
   assert.deepEqual(settleUp(bal.values()), [
-    { from: 'c', to: 'a', amount: 13000 },
-    { from: 'b', to: 'a', amount: 7000 },
+    { from: 'c', to: 'a', amount: 13000, fromOwed: 13000, toOwed: 20000 },
+    { from: 'b', to: 'a', amount: 7000, fromOwed: 7000, toOwed: 7000 },
   ]);
   // Recording the suggested payments clears everyone.
   const after = computeBalances(people, [...expenses, exp('c', 130, { a: 130 }, true), exp('b', 70, { a: 70 }, true)]);
@@ -74,4 +74,27 @@ test('settle-up payments are only visible to the two people involved', async () 
   assert.equal(visibleTo(payment, 'a'), true);
   assert.equal(visibleTo(payment, 'b'), true);
   assert.equal(visibleTo(payment, 'c'), false);
+});
+
+test('transfer explanation: lines sum to balance, direct debts net across household', async () => {
+  const { balanceLines, directBetween } = await import('./balances.ts');
+  // You owe Abudi 200 and Amiz 200; then Abudi pays 250 shared by you and Amiz.
+  const ppl = ['me', 'abudi', 'amiz'].map((id) => ({ id, display_name: id, created_at: '' }));
+  const live = [
+    exp('abudi', 400, { abudi: 200, me: 200 }),
+    exp('amiz', 400, { amiz: 200, me: 200 }),
+    exp('abudi', 250, { me: 125, amiz: 125 }),
+  ];
+  const bal = computeBalances(ppl, live);
+  const t = settleUp(bal.values());
+  assert.deepEqual(t.map(({ from, to, amount }) => ({ from, to, amount })), [
+    { from: 'me', to: 'abudi', amount: 45000 },
+    { from: 'me', to: 'amiz', amount: 7500 },
+  ]);
+  const lines = balanceLines('me', live);
+  assert.equal(lines.reduce((s, l) => s + l.effect, 0), bal.get('me')!.net);
+  assert.deepEqual(lines.map((l) => l.kind), ['share', 'share', 'share']);
+  assert.equal(directBetween('me', 'abudi', live).net, 32500); // 200 + 125
+  assert.equal(directBetween('me', 'amiz', live).net, 20000);
+  assert.equal(directBetween('amiz', 'abudi', live).net, 12500); // netted into me -> abudi
 });
