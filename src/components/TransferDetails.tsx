@@ -11,7 +11,7 @@ type Props = {
   nameOf: (id: string) => string;
 };
 
-/** Explains one settle-up suggestion: how it was matched, and where the debt comes from. */
+/** Explains one settle-up suggestion: where the payer's debt comes from and what they owe each other directly. */
 export default function TransferDetails({ transfer: t, balances, expenses, meId, nameOf }: Props) {
   const who = (id: string) => (id === meId ? 'You' : nameOf(id));
   const poss = (id: string) => (id === meId ? 'Your' : `${nameOf(id)}'s`);
@@ -20,7 +20,6 @@ export default function TransferDetails({ transfer: t, balances, expenses, meId,
   const from = who(t.from);
   const to = whoLower(t.to);
   const fromNet = balances.get(t.from)?.net ?? 0;
-  const toNet = balances.get(t.to)?.net ?? 0;
 
   // Settle-up payments the viewer isn't part of stay private: show them as one total.
   const all = balanceLines(t.from, expenses);
@@ -28,7 +27,6 @@ export default function TransferDetails({ transfer: t, balances, expenses, meId,
   const hiddenEffect = all.filter((l) => !shown.includes(l)).reduce((s, l) => s + l.effect, 0);
 
   const direct = directBetween(t.from, t.to, expenses);
-  const clearsDebtor = t.amount === t.fromOwed;
 
   function describe(l: BalanceLine): string {
     const e = l.expense;
@@ -45,27 +43,6 @@ export default function TransferDetails({ transfer: t, balances, expenses, meId,
 
   return (
     <div className="transfer-details">
-      <h3 className="td-title">How {fmt(t.amount)} was worked out</h3>
-
-      <ol className="td-steps">
-        <li>
-          {from} {t.from === meId ? 'owe' : 'owes'} <strong>{fmt(-fromNet)}</strong> in total (balance{' '}
-          <Money cents={fromNet} signed />
-          ). {cap(to)} {t.to === meId ? 'are' : 'is'} owed <strong>{fmt(toNet)}</strong> in total.
-        </li>
-        <li>
-          The app matches the person who owes the most with the person owed the most. At this step {whoLower(t.from)} still
-          owed <strong>{fmt(t.fromOwed)}</strong> and {to} {t.to === meId ? 'were' : 'was'} still owed{' '}
-          <strong>{fmt(t.toOwed)}</strong>.
-        </li>
-        <li>
-          {from} {t.from === meId ? 'pay' : 'pays'} the smaller of the two, <strong>{fmt(t.amount)}</strong>.{' '}
-          {clearsDebtor
-            ? `That clears ${whoLower(t.from)} completely${t.toOwed > t.amount ? `; the other ${fmt(t.toOwed - t.amount)} owed to ${to} comes from someone else` : ''}.`
-            : `That covers everything owed to ${to}; ${whoLower(t.from)} still ${t.from === meId ? 'pay' : 'pays'} the other ${fmt(t.fromOwed - t.amount)} to someone else.`}
-        </li>
-      </ol>
-
       <h4 className="td-sub">Where {possLower(t.from)} balance comes from</h4>
       <ul className="td-lines">
         {shown.map((l) => (

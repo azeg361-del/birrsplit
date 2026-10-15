@@ -1426,3 +1426,7 @@ input:not([type='checkbox']):focus {
   font-size: 0.8rem;
   color: var(--color-text-muted);
 }
+
+.transfer-details > .td-sub:first-child {
+  margin-top: 0;
+}
