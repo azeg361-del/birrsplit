@@ -28,7 +28,7 @@ Run `npm run build` and host `dist/` on any static host. SPA rewrites are alread
 - **Accounts:** signing up creates a `profiles` row automatically through a database trigger. The 7th signup is refused, so only the 6 housemates can ever join.
 - **Security:** RLS lets only household members (users with a profile) read anything. Nobody writes to the expense tables directly. All inserts go through the `create_expense()` database function, which uses the signed-in user as the payer, validates the items, computes the total and creates the equal splits in a single transaction.
 - **Splitting:** done in santim (cents). Any leftover santim go to the first people in a fixed order, so the shares always add up exactly to the total. The form previews the same split before you save.
-- **Balances:** each person's balance is `sum(paid) − sum(shares)`. Settle-up suggestions repeatedly match the biggest debtor with the biggest creditor.
+- **Balances:** each person's balance is `sum(paid) − sum(shares)`. Settle-up suggestions are direct debts: for each pair of people, their shares of each other's purchases, minus payments between them. Nothing is combined across the household, so every suggestion can be checked against the expenses (tap it to see the list).
 - **Nothing is ever hard-deleted:** "Delete" hides an expense (it stops counting) and the payer can restore it from the Deleted tab. Direct deletes are blocked at the database level. Every create, delete and restore is written to an append-only `activity_log` with a full snapshot.
 - **Mark paid:** when you owe someone, the dashboard shows a "Mark paid" button. It records the payment as a settlement entry and the balances update. The payer can undo it from the Payments tab.
 

@@ -1,52 +1,47 @@
-import { balanceLines, directBetween, involves, type Balance, type BalanceLine, type Expense, type Transfer } from '../lib/balances.ts';
+import { involves, pairLines, type Expense, type PairLine, type Transfer } from '../lib/balances.ts';
 import { formatDate } from '../lib/household.ts';
+import { toCents } from '../lib/money.ts';
 import { methodLabel } from '../lib/paymentMethods.ts';
 import { Money } from './ui.tsx';
 
 type Props = {
   transfer: Transfer;
-  balances: Map<string, Balance>;
   expenses: Expense[];
   meId?: string;
   nameOf: (id: string) => string;
 };
 
-/** Explains one settle-up suggestion: where the payer's debt comes from and what they owe each other directly. */
-export default function TransferDetails({ transfer: t, balances, expenses, meId, nameOf }: Props) {
-  const who = (id: string) => (id === meId ? 'You' : nameOf(id));
-  const poss = (id: string) => (id === meId ? 'Your' : `${nameOf(id)}'s`);
-  const possLower = (id: string) => (id === meId ? 'your' : `${nameOf(id)}'s`);
-  const whoLower = (id: string) => (id === meId ? 'you' : nameOf(id));
-  const from = who(t.from);
-  const to = whoLower(t.to);
-  const fromNet = balances.get(t.from)?.net ?? 0;
+/** Lists every entry between the two people; the lines add up to the suggested amount. */
+export default function TransferDetails({ transfer: t, expenses, meId, nameOf }: Props) {
+  const name = (id: string) => (id === meId ? 'you' : nameOf(id));
+  const Name = (id: string) => (id === meId ? 'You' : nameOf(id));
+  const poss = (id: string) => (id === meId ? 'your' : `${nameOf(id)}'s`);
+  const Poss = (id: string) => (id === meId ? 'Your' : `${nameOf(id)}'s`);
 
-  // Settle-up payments the viewer isn't part of stay private: show them as one total.
-  const all = balanceLines(t.from, expenses);
+  // Payments between two other people stay private: show them as one total.
+  const all = pairLines(t.from, t.to, expenses);
   const shown = all.filter((l) => !l.expense.is_settlement || involves(l.expense, meId));
-  const hiddenEffect = all.filter((l) => !shown.includes(l)).reduce((s, l) => s + l.effect, 0);
+  const hidden = all.filter((l) => !shown.includes(l)).reduce((s, l) => s + l.effect, 0);
 
-  const direct = directBetween(t.from, t.to, expenses);
-
-  function describe(l: BalanceLine): string {
+  function describe(l: PairLine): string {
     const e = l.expense;
-    if (l.kind === 'paid') {
+    const buyer = l.by === 'to' ? t.to : t.from;
+    const sharer = l.by === 'to' ? t.from : t.to;
+    if (e.is_settlement) {
       const via = methodLabel(e.payment_method);
-      return `Paid ${whoLower(e.expense_splits[0]?.profile_id ?? '')}${via ? ` via ${via}` : ''}`;
+      return `${Name(buyer)} paid ${name(sharer)}${via ? ` via ${via}` : ''}`;
     }
-    if (l.kind === 'received') return `Received a payment from ${whoLower(e.payer_id)}`;
-    if (l.kind === 'bought') {
-      return l.share ? `Bought it (${fmt(l.bought)}), own share ${fmt(l.share)}` : `Bought it for others (${fmt(l.bought)})`;
-    }
-    return `Share of ${possLower(e.payer_id)} purchase (${fmt(toCentsOf(e))} split ${e.expense_splits.length} ways)`;
+    return `${Poss(buyer)} purchase of ${fmt(toCents(e.total))}, split ${e.expense_splits.length} ways · ${poss(sharer)} share`;
   }
 
   return (
     <div className="transfer-details">
-      <h4 className="td-sub">Where {possLower(t.from)} balance comes from</h4>
+      <h4 className="td-sub">
+        Between {name(t.from)} and {name(t.to)}
+      </h4>
       <ul className="td-lines">
-        {shown.map((l) => (
-          <li key={l.expense.id}>
+        {shown.map((l, i) => (
+          <li key={`${l.expense.id}-${i}`}>
             <div>
               <p className="td-line-title">{l.expense.is_settlement ? 'Settle-up payment' : l.expense.title}</p>
               <p className="muted small">
@@ -56,56 +51,26 @@ export default function TransferDetails({ transfer: t, balances, expenses, meId,
             <Money cents={l.effect} signed className="strong" />
           </li>
         ))}
-        {hiddenEffect !== 0 && (
+        {hidden !== 0 && (
           <li>
             <div>
-              <p className="td-line-title">Other settle-up payments</p>
-              <p className="muted small">Payments between other people are private</p>
+              <p className="td-line-title">Settle-up payments</p>
+              <p className="muted small">Payments between them are private</p>
             </div>
-            <Money cents={hiddenEffect} signed className="strong" />
-          </li>
-        )}
-        <li className="td-total">
-          <span>Balance</span>
-          <Money cents={fromNet} signed />
-        </li>
-      </ul>
-
-      <h4 className="td-sub">
-        Directly between {whoLower(t.from)} and {to}
-      </h4>
-      <ul className="td-direct">
-        <li>
-          <span>
-            {poss(t.from)} shares of {possLower(t.to)} purchases
-          </span>
-          <Money cents={direct.aSharesInB} />
-        </li>
-        <li>
-          <span>
-            minus {possLower(t.to)} shares of {possLower(t.from)} purchases
-          </span>
-          <Money cents={-direct.bSharesInA} signed />
-        </li>
-        {(direct.aPaidB !== 0 || direct.bPaidA !== 0) && (
-          <li>
-            <span>adjusted by settle-up payments between them</span>
-            <Money cents={direct.bPaidA - direct.aPaidB} signed />
+            <Money cents={hidden} signed className="strong" />
           </li>
         )}
         <li className="td-total">
           <span>
-            {direct.net >= 0 ? `${from} ${t.from === meId ? 'owe' : 'owes'} ${to} directly` : `${cap(to)} ${t.to === meId ? 'owe' : 'owes'} ${whoLower(t.from)} directly`}
+            {Name(t.from)} {t.from === meId ? 'owe' : 'owes'} {name(t.to)}
           </span>
-          <Money cents={Math.abs(direct.net)} />
+          <Money cents={t.amount} />
         </li>
       </ul>
-      {direct.net !== t.amount && (
-        <p className="muted small">
-          The suggestion ({fmt(t.amount)}) differs from the direct amount because the app combines debts across the whole
-          household so fewer payments are needed. Everyone still ends up exactly even.
-        </p>
-      )}
+      <p className="muted small">
+        + adds to what {name(t.from)} {t.from === meId ? 'owe' : 'owes'}. − is {poss(t.to)} share of {poss(t.from)}{' '}
+        purchases, or money already paid.
+      </p>
     </div>
   );
 }
@@ -113,10 +78,4 @@ export default function TransferDetails({ transfer: t, balances, expenses, meId,
 const fmtter = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function fmt(cents: number): string {
   return `${fmtter.format(Math.abs(cents) / 100)} ETB`;
-}
-function toCentsOf(e: Expense): number {
-  return Math.round(Number(e.total) * 100);
-}
-function cap(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
 }

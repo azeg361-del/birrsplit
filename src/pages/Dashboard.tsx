@@ -19,7 +19,7 @@ export default function Dashboard() {
   const [actionError, setActionError] = useState<string | null>(null);
   const choose = useChoose();
 
-  const transfers = useMemo(() => settleUp(balances.values()), [balances]);
+  const transfers = useMemo(() => settleUp(profiles.map((p) => p.id), expenses), [profiles, expenses]);
 
   if (loading) return <Loading />;
   if (error) return <ErrorNote>{error}</ErrorNote>;
@@ -99,7 +99,6 @@ export default function Dashboard() {
                   {open && (
                     <TransferDetails
                       transfer={t}
-                      balances={balances}
                       expenses={expenses}
                       meId={profile?.id}
                       nameOf={nameOf}

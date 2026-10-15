@@ -29,15 +29,20 @@ test('balances and settle-up', () => {
   assert.equal(bal.get('a')!.net, 20000);
   assert.equal(bal.get('b')!.net, -7000);
   assert.equal(bal.get('c')!.net, -13000);
-  assert.deepEqual(settleUp(bal.values()), [
-    { from: 'c', to: 'a', amount: 13000, fromOwed: 13000, toOwed: 20000 },
-    { from: 'b', to: 'a', amount: 7000, fromOwed: 7000, toOwed: 7000 },
+  // Direct debts: c owes a 100 and b 30; b owes a 100 (no combining).
+  assert.deepEqual(settleUp(['a', 'b', 'c'], expenses), [
+    { from: 'b', to: 'a', amount: 10000 },
+    { from: 'c', to: 'a', amount: 10000 },
+    { from: 'c', to: 'b', amount: 3000 },
   ]);
   // Recording the suggested payments clears everyone.
-  const after = computeBalances(people, [...expenses, exp('c', 130, { a: 130 }, true), exp('b', 70, { a: 70 }, true)]);
+  const pays = [exp('c', 100, { a: 100 }, true), exp('c', 30, { b: 30 }, true), exp('b', 100, { a: 100 }, true)];
+  const after = computeBalances(people, [...expenses, ...pays]);
+  assert.deepEqual(settleUp(['a', 'b', 'c'], [...expenses, ...pays]), []);
   assert.deepEqual([...after.values()].map((b) => b.net), [0, 0, 0]);
   assert.equal(after.get('a')!.paid, 30000);
   assert.equal(after.get('a')!.paymentsReceived, 20000);
+  assert.equal(after.get('b')!.paymentsReceived, 3000);
 });
 
 test('formatETB', () => {
@@ -76,25 +81,29 @@ test('settle-up payments are only visible to the two people involved', async () 
   assert.equal(visibleTo(payment, 'c'), false);
 });
 
-test('transfer explanation: lines sum to balance, direct debts net across household', async () => {
-  const { balanceLines, directBetween } = await import('./balances.ts');
+test('direct settle-up: the Abudi / Amiz example, and lines add up to each suggestion', async () => {
+  const { pairLines } = await import('./balances.ts');
   // You owe Abudi 200 and Amiz 200; then Abudi pays 250 shared by you and Amiz.
-  const ppl = ['me', 'abudi', 'amiz'].map((id) => ({ id, display_name: id, created_at: '' }));
   const live = [
     exp('abudi', 400, { abudi: 200, me: 200 }),
     exp('amiz', 400, { amiz: 200, me: 200 }),
     exp('abudi', 250, { me: 125, amiz: 125 }),
   ];
-  const bal = computeBalances(ppl, live);
-  const t = settleUp(bal.values());
-  assert.deepEqual(t.map(({ from, to, amount }) => ({ from, to, amount })), [
-    { from: 'me', to: 'abudi', amount: 45000 },
-    { from: 'me', to: 'amiz', amount: 7500 },
+  const t = settleUp(['me', 'abudi', 'amiz'], live);
+  assert.deepEqual(t, [
+    { from: 'me', to: 'abudi', amount: 32500 }, // 200 + 125
+    { from: 'me', to: 'amiz', amount: 20000 },
+    { from: 'amiz', to: 'abudi', amount: 12500 },
   ]);
-  const lines = balanceLines('me', live);
-  assert.equal(lines.reduce((s, l) => s + l.effect, 0), bal.get('me')!.net);
-  assert.deepEqual(lines.map((l) => l.kind), ['share', 'share', 'share']);
-  assert.equal(directBetween('me', 'abudi', live).net, 32500); // 200 + 125
-  assert.equal(directBetween('me', 'amiz', live).net, 20000);
-  assert.equal(directBetween('amiz', 'abudi', live).net, 12500); // netted into me -> abudi
+  for (const x of t) assert.equal(pairLines(x.from, x.to, live).reduce((s, l) => s + l.effect, 0), x.amount);
+  // Direct suggestions still add up to each person's balance.
+  const bal = computeBalances(['me', 'abudi', 'amiz'].map((id) => ({ id, display_name: id, created_at: '' })), live);
+  for (const id of ['me', 'abudi', 'amiz']) {
+    const net = t.reduce((s, x) => s + (x.to === id ? x.amount : 0) - (x.from === id ? x.amount : 0), 0);
+    assert.equal(net, bal.get(id)!.net);
+  }
+  // A payment back the other way reduces the debt; overpaying flips the direction.
+  assert.deepEqual(settleUp(['me', 'abudi'], [...live.slice(0, 1), exp('me', 300, { abudi: 300 }, true)]), [
+    { from: 'abudi', to: 'me', amount: 10000 },
+  ]);
 });

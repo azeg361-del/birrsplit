@@ -98,83 +98,49 @@ export function visibleTo(e: Expense, profileId: string | undefined): boolean {
   return !e.is_settlement || involves(e, profileId);
 }
 
-export type Transfer = {
-  from: string;
-  to: string;
-  amount: number;
-  /** What `from` still owed, and `to` was still owed, when this payment was matched. */
-  fromOwed: number;
-  toOwed: number;
-};
+export type Transfer = { from: string; to: string; amount: number };
 
-/** Greedy settle-up: repeatedly match the biggest debtor with the biggest creditor. */
-export function settleUp(balances: Iterable<Balance>): Transfer[] {
-  const debtors = [] as { id: string; amt: number }[];
-  const creditors = [] as { id: string; amt: number }[];
-  for (const b of balances) {
-    if (b.net < 0) debtors.push({ id: b.id, amt: -b.net });
-    else if (b.net > 0) creditors.push({ id: b.id, amt: b.net });
-  }
-  const transfers: Transfer[] = [];
-  const byAmt = (a: { amt: number }, b: { amt: number }) => b.amt - a.amt;
-  while (debtors.length && creditors.length) {
-    debtors.sort(byAmt);
-    creditors.sort(byAmt);
-    const d = debtors[0];
-    const c = creditors[0];
-    const amount = Math.min(d.amt, c.amt);
-    transfers.push({ from: d.id, to: c.id, amount, fromOwed: d.amt, toOwed: c.amt });
-    d.amt -= amount;
-    c.amt -= amount;
-    if (d.amt === 0) debtors.shift();
-    if (c.amt === 0) creditors.shift();
-  }
-  return transfers;
-}
-
-export type BalanceLine = {
+export type PairLine = {
   expense: Expense;
-  kind: 'bought' | 'share' | 'paid' | 'received';
-  bought: number;
-  share: number;
-  /** How this entry moved the person's balance (+ owed more to them, − they owe more). */
+  /** Whose purchase or payment this is: the debtor ("from") or the creditor ("to"). */
+  by: 'from' | 'to';
+  /** How much this entry adds to what `from` owes `to` (negative: reduces it). */
   effect: number;
 };
 
-/** Every active entry that moved this person's balance; the effects sum to their balance. */
-export function balanceLines(personId: string, expenses: Expense[]): BalanceLine[] {
-  const lines: BalanceLine[] = [];
-  for (const e of expenses) {
-    if (e.deleted_at) continue;
-    const bought = e.payer_id === personId ? toCents(e.total) : 0;
-    const split = e.expense_splits.find((s) => s.profile_id === personId);
-    const share = split ? toCents(split.share) : 0;
-    const effect = bought - share;
-    if (bought === 0 && share === 0) continue;
-    const kind = e.is_settlement ? (bought ? 'paid' : 'received') : bought ? 'bought' : 'share';
-    lines.push({ expense: e, kind, bought, share, effect });
-  }
-  return lines;
-}
-
-/** What `a` owes `b` from their entries with each other alone (negative: b owes a). */
-export function directBetween(a: string, b: string, expenses: Expense[]) {
-  let aSharesInB = 0; // a's shares of b's purchases
-  let bSharesInA = 0; // b's shares of a's purchases
-  let aPaidB = 0; // settle-up payments a -> b
-  let bPaidA = 0; // settle-up payments b -> a
+/** Every active entry between two people that affects what `from` owes `to`. */
+export function pairLines(from: string, to: string, expenses: Expense[]): PairLine[] {
+  const lines: PairLine[] = [];
   for (const e of expenses) {
     if (e.deleted_at) continue;
     for (const s of e.expense_splits) {
       const share = toCents(s.share);
-      if (e.payer_id === b && s.profile_id === a) {
-        if (e.is_settlement) bPaidA += share;
-        else aSharesInB += share;
-      } else if (e.payer_id === a && s.profile_id === b) {
-        if (e.is_settlement) aPaidB += share;
-        else bSharesInA += share;
+      if (e.payer_id === to && s.profile_id === from) {
+        // `to` bought something `from` shares (+), or `to` paid `from` back (+).
+        lines.push({ expense: e, by: 'to', effect: share });
+      } else if (e.payer_id === from && s.profile_id === to) {
+        // `from` bought something `to` shares (−), or `from` paid `to` (−).
+        lines.push({ expense: e, by: 'from', effect: -share });
       }
     }
   }
-  return { aSharesInB, bSharesInA, aPaidB, bPaidA, net: aSharesInB - bSharesInA - aPaidB + bPaidA };
+  return lines;
 }
+
+/**
+ * Direct settle-up: for every pair of people, what one owes the other from their own
+ * shared purchases and payments only. No combining across the household.
+ */
+export function settleUp(profileIds: string[], expenses: Expense[]): Transfer[] {
+  const ids = [...profileIds].sort();
+  const transfers: Transfer[] = [];
+  for (let i = 0; i < ids.length; i++) {
+    for (let j = i + 1; j < ids.length; j++) {
+      const owed = pairLines(ids[i], ids[j], expenses).reduce((sum, l) => sum + l.effect, 0);
+      if (owed > 0) transfers.push({ from: ids[i], to: ids[j], amount: owed });
+      else if (owed < 0) transfers.push({ from: ids[j], to: ids[i], amount: -owed });
+    }
+  }
+  return transfers.sort((a, b) => b.amount - a.amount);
+}
+
