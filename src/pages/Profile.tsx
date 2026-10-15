@@ -3,6 +3,7 @@ import { useAuth } from '../lib/auth.tsx';
 import { formatDate, useHousehold } from '../lib/household.ts';
 import { supabase, friendlyError } from '../lib/supabase.ts';
 import { toCents } from '../lib/money.ts';
+import { methodLabel } from '../lib/paymentMethods.ts';
 import { Avatar, EmptyState, ErrorNote, Loading, Money } from '../components/ui.tsx';
 
 export default function Profile() {
@@ -95,7 +96,8 @@ export default function Profile() {
               const effect = paid - share;
               let detail: string;
               if (e.is_settlement) {
-                detail = paid ? `You paid ${nameOf(e.expense_splits[0]?.profile_id ?? '')}` : `${nameOf(e.payer_id)} paid you`;
+                const via = methodLabel(e.payment_method) ? ` via ${methodLabel(e.payment_method)}` : '';
+                detail = (paid ? `You paid ${nameOf(e.expense_splits[0]?.profile_id ?? '')}` : `${nameOf(e.payer_id)} paid you`) + via;
               } else if (paid && share) {
                 detail = 'You paid, and you share it';
               } else if (paid) {

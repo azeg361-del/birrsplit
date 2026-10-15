@@ -1,16 +1,11 @@
 import { supabase, friendlyError } from './supabase.ts';
 import { todayISO } from './household.ts';
 import type { Expense, Profile } from './balances.ts';
+import { methodLabel, type PaymentMethod } from './paymentMethods.ts';
 
-/** Records a settle-up payment from the signed-in user to `toId` as a one-person "expense". */
-export async function recordPayment(toId: string, toName: string, cents: number): Promise<string | null> {
-  const { error } = await supabase.rpc('create_expense', {
-    p_title: `Payment to ${toName}`,
-    p_spent_on: todayISO(),
-    p_items: [{ name: 'Settle-up payment', price: cents / 100 }],
-    p_member_ids: [toId],
-    p_is_settlement: true,
-  });
+/** Records that the signed-in user paid `toId` this amount, and how (Telebirr / CBE / cash). */
+export async function recordPayment(toId: string, cents: number, method: PaymentMethod): Promise<string | null> {
+  const { error } = await supabase.rpc('record_payment', { p_to: toId, p_amount: cents / 100, p_method: method });
   return error ? friendlyError(error) : null;
 }
 
@@ -34,7 +29,7 @@ const csvCell = (v: string | number) => {
 export function downloadCsv(profiles: Profile[], expenses: Expense[]): void {
   const name = (id: string) => profiles.find((p) => p.id === id)?.display_name ?? id;
   const rows: (string | number)[][] = [
-    ['date', 'type', 'title', 'paid_by', 'total_etb', 'items', 'shared_by', 'share_etb', 'status', 'expense_id'],
+    ['date', 'type', 'title', 'paid_by', 'total_etb', 'items', 'shared_by', 'share_etb', 'payment_method', 'status', 'expense_id'],
   ];
   for (const e of expenses) {
     const items = e.expense_items.map((i) => `${i.name} (${Number(i.price).toFixed(2)})`).join('; ');
@@ -48,6 +43,7 @@ export function downloadCsv(profiles: Profile[], expenses: Expense[]): void {
         items,
         name(s.profile_id),
         Number(s.share).toFixed(2),
+        methodLabel(e.payment_method) ?? '',
         e.deleted_at ? 'deleted' : 'active',
         e.id,
       ]);

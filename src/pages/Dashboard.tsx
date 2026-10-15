@@ -7,14 +7,15 @@ import { formatETB } from '../lib/money.ts';
 import { recordPayment } from '../lib/actions.ts';
 import { Avatar, EmptyState, ErrorNote, Loading, Money } from '../components/ui.tsx';
 import ExpenseCard from '../components/ExpenseCard.tsx';
-import { useConfirm } from '../components/Confirm.tsx';
+import { useChoose } from '../components/Confirm.tsx';
+import { PAYMENT_METHODS, type PaymentMethod } from '../lib/paymentMethods.ts';
 
 export default function Dashboard() {
   const { profile } = useAuth();
   const { profiles, expenses, balances, nameOf, loading, error, reload } = useHousehold();
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const confirm = useConfirm();
+  const choose = useChoose();
 
   const transfers = useMemo(() => settleUp(balances.values()), [balances]);
 
@@ -25,15 +26,16 @@ export default function Dashboard() {
   const net = (profile && balances.get(profile.id)?.net) || 0;
 
   async function pay(to: string, amount: number) {
-    const ok = await confirm({
+    const method = (await choose({
       title: `You paid ${nameOf(to)} ${formatETB(amount)}?`,
-      message: 'Only record this once the money has actually changed hands.',
-      confirmLabel: 'Yes, record payment',
-    });
-    if (!ok) return;
+      message: 'How did you pay? Only record this once the money has actually changed hands.',
+      confirmLabel: 'Record payment',
+      choices: PAYMENT_METHODS,
+    })) as PaymentMethod | null;
+    if (!method) return;
     setBusy(to);
     setActionError(null);
-    const err = await recordPayment(to, nameOf(to), amount);
+    const err = await recordPayment(to, amount, method);
     if (err) setActionError(err);
     await reload();
     setBusy(null);

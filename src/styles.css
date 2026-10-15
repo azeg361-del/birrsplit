@@ -1307,3 +1307,38 @@ input:not([type='checkbox']):focus {
     bottom: 24px;
   }
 }
+
+.choices {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.choice {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  text-align: left;
+  cursor: pointer;
+}
+
+.choice.on {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.choice-label {
+  font-weight: 700;
+}
+
+.choice-hint {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}

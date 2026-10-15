@@ -10,6 +10,7 @@ export type Expense = {
   total: string | number;
   spent_on: string;
   is_settlement: boolean;
+  payment_method?: string | null;
   created_at: string;
   updated_at?: string | null;
   deleted_at: string | null;

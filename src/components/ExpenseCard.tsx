@@ -4,6 +4,7 @@ import type { Expense } from '../lib/balances.ts';
 import { toCents } from '../lib/money.ts';
 import { formatDate } from '../lib/household.ts';
 import { Avatar, Money } from './ui.tsx';
+import { methodLabel } from '../lib/paymentMethods.ts';
 
 type Props = {
   expense: Expense;
@@ -52,7 +53,9 @@ export default function ExpenseCard({ expense: e, nameOf, meId, onDelete, onRest
             <p className="expense-title">
               {mine ? 'You' : payer} paid {to === meId ? 'you' : to ? nameOf(to) : 'someone'}
             </p>
-            <p className="expense-meta">Settle-up · {formatDate(e.spent_on)}</p>
+            <p className="expense-meta">
+              Settle-up{methodLabel(e.payment_method) && ` · ${methodLabel(e.payment_method)}`} · {formatDate(e.spent_on)}
+            </p>
           </div>
           <Money cents={toCents(e.total)} className="expense-total" />
         </div>
