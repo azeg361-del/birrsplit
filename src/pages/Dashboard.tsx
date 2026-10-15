@@ -7,7 +7,7 @@ import { formatETB } from '../lib/money.ts';
 import { recordPayment } from '../lib/actions.ts';
 import { Avatar, EmptyState, ErrorNote, Loading, Money } from '../components/ui.tsx';
 import ExpenseCard from '../components/ExpenseCard.tsx';
-import TransferDetails from '../components/TransferDetails.tsx';
+import SettleUp from '../components/SettleUp.tsx';
 import { useChoose } from '../components/Confirm.tsx';
 import { PAYMENT_METHODS, type PaymentMethod } from '../lib/paymentMethods.ts';
 
@@ -15,7 +15,6 @@ export default function Dashboard() {
   const { profile } = useAuth();
   const { profiles, expenses, balances, nameOf, loading, error, reload } = useHousehold();
   const [busy, setBusy] = useState<string | null>(null);
-  const [openTransfer, setOpenTransfer] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const choose = useChoose();
 
@@ -60,56 +59,15 @@ export default function Dashboard() {
         </Link>
       </section>
 
-      <section>
-        <h2 className="section-title">Settle up</h2>
-        {actionError && <ErrorNote>{actionError}</ErrorNote>}
-        {transfers.length === 0 ? (
-          <EmptyState title="Nobody owes anybody">Every balance is zero.</EmptyState>
-        ) : (
-          <ul className="card list transfers">
-            {transfers.map((t) => {
-              const fromMe = t.from === profile?.id;
-              const toMe = t.to === profile?.id;
-              const key = `${t.from}-${t.to}`;
-              const open = openTransfer === key;
-              return (
-                <li key={key} className={fromMe || toMe ? 'involves-me' : ''}>
-                  <div className="transfer-row">
-                    <button
-                      className="transfer-people"
-                      aria-expanded={open}
-                      onClick={() => setOpenTransfer(open ? null : key)}
-                    >
-                      <Avatar name={nameOf(t.from)} id={t.from} size="sm" />
-                      <span>
-                        <strong>{fromMe ? 'You' : nameOf(t.from)}</strong> {fromMe ? 'pay' : 'pays'}{' '}
-                        <strong>{toMe ? 'you' : nameOf(t.to)}</strong>
-                        <span className="transfer-why">{open ? 'Hide details' : 'How is this worked out?'}</span>
-                      </span>
-                    </button>
-                    <div className="transfer-right">
-                      <Money cents={t.amount} className="strong" />
-                      {fromMe && (
-                        <button className="btn btn-small" disabled={busy === t.to} onClick={() => pay(t.to, t.amount)}>
-                          {busy === t.to ? 'Saving…' : 'Mark paid'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  {open && (
-                    <TransferDetails
-                      transfer={t}
-                      expenses={expenses}
-                      meId={profile?.id}
-                      nameOf={nameOf}
-                    />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      {actionError && <ErrorNote>{actionError}</ErrorNote>}
+      <SettleUp
+        transfers={transfers}
+        expenses={expenses}
+        meId={profile?.id}
+        nameOf={nameOf}
+        busyFor={busy}
+        onPay={pay}
+      />
 
       <section>
         <h2 className="section-title">Household balances</h2>
